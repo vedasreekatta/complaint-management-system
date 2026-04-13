@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Login System</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; max-width: 400px; margin: 60px auto; padding: 0 16px; }
+    h2 { font-size: 20px; margin-bottom: 4px; }
+    .card { border: 1px solid #ddd; border-radius: 10px; padding: 20px; margin-bottom: 16px; }
+    label { display: block; font-size: 13px; color: #666; margin-bottom: 4px; }
+    input { width: 100%; padding: 9px 10px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; margin-bottom: 12px; }
+    input:focus { outline: none; border-color: #4A90E2; }
+    button.primary { width: 100%; padding: 10px; background: #4A90E2; color: #fff; border: none; border-radius: 6px; font-size: 14px; cursor: pointer; }
+    button.primary:hover { background: #357ABD; }
+    .msg { padding: 8px 12px; border-radius: 6px; font-size: 13px; margin-top: 10px; display: none; }
+    .msg.ok  { background: #e6f9f0; color: #1a7a4a; }
+    .msg.err { background: #fde8e8; color: #b91c1c; }
+    .hint { font-size: 11px; color: #999; margin-top: -8px; margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+
+<div class="card">
+  <h2>Register</h2>
+  <br>
+  <label>Username</label>
+  <input type="text" id="regUser" placeholder="Min 3 characters" autocomplete="username">
+  <div class="hint">Letters, numbers, underscores only</div>
+
+  <label>Password</label>
+  <input type="password" id="regPass" placeholder="Min 6 characters" autocomplete="new-password">
+
+  <label>Confirm Password</label>
+  <input type="password" id="regPass2" placeholder="Repeat password" autocomplete="new-password">
+
+  <button class="primary" onclick="register()">Create Account</button>
+  <div class="msg" id="regMsg"></div>
+</div>
+
+<div class="card">
+  <h2>Login</h2>
+  <br>
+  <label>Username</label>
+  <input type="text" id="logUser" placeholder="Your username" autocomplete="username">
+
+  <label>Password</label>
+  <input type="password" id="logPass" placeholder="Your password" autocomplete="current-password">
+
+  <button class="primary" onclick="login()">Log In</button>
+  <div class="msg" id="logMsg"></div>
+</div>
+
+<script>
+  async function hashPassword(pw) {
+    const buf = await crypto.subtle.digest(
+      'SHA-256', new TextEncoder().encode(pw)
+    );
+    return Array.from(new Uint8Array(buf))
+      .map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  function getUsers() {
+    return JSON.parse(localStorage.getItem('users_v2') || '[]');
+  }
+  function saveUsers(users) {
+    localStorage.setItem('users_v2', JSON.stringify(users));
+  }
+
+  function showMsg(id, text, type) {
+    const el = document.getElementById(id);
+    el.textContent = text;
+    el.className = 'msg ' + type;
+    el.style.display = 'block';
+  }
+
+  async function register() {
+    const user = document.getElementById('regUser').value.trim();
+    const pass = document.getElementById('regPass').value;
+    const pass2 = document.getElementById('regPass2').value;
+
+    if (user.length < 3)
+      return showMsg('regMsg', 'Username must be at least 3 characters.', 'err');
+    if (!/^[a-zA-Z0-9_]+$/.test(user))
+      return showMsg('regMsg', 'Only letters, numbers, and underscores allowed.', 'err');
+    if (pass.length < 6)
+      return showMsg('regMsg', 'Password must be at least 6 characters.', 'err');
+    if (pass !== pass2)
+      return showMsg('regMsg', 'Passwords do not match.', 'err');
+
+    const users = getUsers();
+    if (users.find(u => u.username.toLowerCase() === user.toLowerCase()))
+      return showMsg('regMsg', 'Username already taken.', 'err');
+
+    const hash = await hashPassword(pass);
+    users.push({ username: user, hash });
+    saveUsers(users);
+
+    // Clear fields
+    document.getElementById('regUser').value = '';
+    document.getElementById('regPass').value = '';
+    document.getElementById('regPass2').value = '';
+
+    showMsg('regMsg', 'Account created! You can now log in.', 'ok');
+  }
+
+  async function login() {
+    const user = document.getElementById('logUser').value.trim();
+    const pass = document.getElementById('logPass').value;
+
+    if (!user || !pass)
+      return showMsg('logMsg', 'Please enter your username and password.', 'err');
+
+    const users = getUsers();
+    const hash = await hashPassword(pass);
+    const found = users.find(
+      u => u.username.toLowerCase() === user.toLowerCase() && u.hash === hash
+    );
+
+    if (found) {
+      localStorage.setItem('currentUser', found.username);
+      showMsg('logMsg', 'Login successful! Redirecting...', 'ok');
+      setTimeout(() => window.location.href = 'dashboard.html', 1000);
+    } else {
+      showMsg('logMsg', 'Incorrect username or password.', 'err');
+    }
+  }
+</script>
+
+</body>
+</html>

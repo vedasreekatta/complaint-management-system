@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Register & Login</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; max-width: 400px; margin: 60px auto; padding: 0 16px; background: #f5f5f5; }
+    .card { background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 24px; }
+    h2 { font-size: 22px; margin: 0 0 20px; text-align: center; color: #333; }
+    label { display: block; font-size: 13px; color: #666; margin-bottom: 4px; }
+    input { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; margin-bottom: 14px; }
+    input:focus { outline: none; border-color: #4A90E2; }
+    button.primary { width: 100%; padding: 11px; background: #4A90E2; color: #fff; border: none; border-radius: 6px; font-size: 15px; cursor: pointer; }
+    button.primary:hover { background: #357ABD; }
+    .msg { padding: 9px 12px; border-radius: 6px; font-size: 13px; margin-top: 12px; display: none; }
+    .msg.ok  { background: #e6f9f0; color: #1a7a4a; }
+    .msg.err { background: #fde8e8; color: #b91c1c; }
+    .hint { font-size: 11px; color: #aaa; margin-top: -10px; margin-bottom: 14px; }
+    .bottom { text-align: center; margin-top: 16px; font-size: 13px; color: #888; }
+    .bottom a { color: #4A90E2; text-decoration: none; font-weight: bold; cursor: pointer; }
+    .bottom a:hover { text-decoration: underline; }
+    .page { display: none; }
+    .page.active { display: block; }
+  </style>
+</head>
+<body>
+
+<!-- Register Page -->
+<div id="registerPage" class="page active">
+  <div class="card">
+    <h2>Create Account</h2>
+
+    <label>Username</label>
+    <input type="text" id="regUser" placeholder="Min 3 characters" autocomplete="username">
+    <div class="hint">Letters, numbers, underscores only</div>
+
+    <label>Password</label>
+    <input type="password" id="regPass" placeholder="Min 6 characters" autocomplete="new-password">
+
+    <label>Confirm Password</label>
+    <input type="password" id="regPass2" placeholder="Repeat password" autocomplete="new-password">
+
+    <button class="primary" onclick="register()">Register</button>
+    <div class="msg" id="regMsg"></div>
+
+    <div class="bottom">Already have an account? <a onclick="showPage('login')">Login here</a></div>
+  </div>
+</div>
+
+<!-- Login Page -->
+<div id="loginPage" class="page">
+  <div class="card">
+    <h2>Welcome Back</h2>
+
+    <label>Username</label>
+    <input type="text" id="logUser" placeholder="Enter your username" autocomplete="username">
+
+    <label>Password</label>
+    <input type="password" id="logPass" placeholder="Enter your password" autocomplete="current-password">
+
+    <button class="primary" onclick="login()">Login</button>
+    <div class="msg" id="logMsg"></div>
+
+    <div class="bottom">Don't have an account? <a onclick="showPage('register')">Register here</a></div>
+  </div>
+</div>
+
+<!-- Dashboard Page -->
+<div id="dashboardPage" class="page">
+  <div class="card">
+    <h2>Dashboard</h2>
+    <p style="text-align:center; color:#555; font-size:15px;">Welcome, <strong id="welcomeUser"></strong>!</p>
+    <p style="text-align:center; color:#aaa; font-size:13px;">You are logged in successfully.</p>
+    <button class="primary" onclick="logout()">Logout</button>
+  </div>
+</div>
+
+<script>
+  async function hashPassword(pw) {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(pw));
+    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2,'0')).join('');
+  }
+
+  function getUsers() {
+    return JSON.parse(localStorage.getItem('users_v2') || '[]');
+  }
+  function saveUsers(users) {
+    localStorage.setItem('users_v2', JSON.stringify(users));
+  }
+
+  function showPage(page) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.getElementById(page + 'Page').classList.add('active');
+    clearMsgs();
+  }
+
+  function clearMsgs() {
+    document.querySelectorAll('.msg').forEach(m => m.style.display = 'none');
+  }
+
+  function showMsg(id, text, type) {
+    const el = document.getElementById(id);
+    el.textContent = text;
+    el.className = 'msg ' + type;
+    el.style.display = 'block';
+  }
+
+  async function register() {
+    const user = document.getElementById('regUser').value.trim();
+    const pass = document.getElementById('regPass').value;
+    const pass2 = document.getElementById('regPass2').value;
+
+    if (user.length < 3)
+      return showMsg('regMsg', 'Username must be at least 3 characters.', 'err');
+    if (!/^[a-zA-Z0-9_]+$/.test(user))
+      return showMsg('regMsg', 'Only letters, numbers, and underscores allowed.', 'err');
+    if (pass.length < 6)
+      return showMsg('regMsg', 'Password must be at least 6 characters.', 'err');
+    if (pass !== pass2)
+      return showMsg('regMsg', 'Passwords do not match.', 'err');
+
+    const users = getUsers();
+    if (users.find(u => u.username.toLowerCase() === user.toLowerCase()))
+      return showMsg('regMsg', 'Username already taken. Try another.', 'err');
+
+    const hash = await hashPassword(pass);
+    users.push({ username: user, hash });
+    saveUsers(users);
+
+    document.getElementById('regUser').value = '';
+    document.getElementById('regPass').value = '';
+    document.getElementById('regPass2').value = '';
+
+    showMsg('regMsg', 'Registration successful! Taking you to login...', 'ok');
+    setTimeout(() => showPage('login'), 1500);
+  }
+
+  async function login() {
+    const user = document.getElementById('logUser').value.trim();
+    const pass = document.getElementById('logPass').value;
+
+    if (!user || !pass)
+      return showMsg('logMsg', 'Please enter both username and password.', 'err');
+
+    const users = getUsers();
+    const hash = await hashPassword(pass);
+    const found = users.find(
+      u => u.username.toLowerCase() === user.toLowerCase() && u.hash === hash
+    );
+
+    if (found) {
+      localStorage.setItem('currentUser', found.username);
+      showMsg('logMsg', 'Login successful! Loading dashboard...', 'ok');
+      setTimeout(() => {
+        document.getElementById('welcomeUser').textContent = found.username;
+        showPage('dashboard');
+      }, 1000);
+    } else {
+      showMsg('logMsg', 'Incorrect username or password.', 'err');
+    }
+  }
+
+  function logout() {
+    localStorage.removeItem('currentUser');
+    document.getElementById('logUser').value = '';
+    document.getElementById('logPass').value = '';
+    showPage('register');
+  }
+
+  // Auto login if already logged in
+  const current = localStorage.getItem('currentUser');
+  if (current) {
+    document.getElementById('welcomeUser').textContent = current;
+    showPage('dashboard');
+  }
+</script>
+
+</body>
+</html>
